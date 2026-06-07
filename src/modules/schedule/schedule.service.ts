@@ -25,6 +25,8 @@ import { BookingStatus } from '../../common/enums/booking-status.enum';
 import { StudentService } from '../student/student.service';
 import { NotificationService } from '../notification/notification.service';
 import { NotificationType } from '../../common/enums/notification-type.enum';
+import { HourTransactionService } from '../hour-transaction/hour-transaction.service';
+import { HourTransactionType } from '../../common/enums/hour-transaction-type.enum';
 
 @Injectable()
 export class ScheduleService {
@@ -41,6 +43,7 @@ export class ScheduleService {
     private studentService: StudentService,
     @Inject(forwardRef(() => NotificationService))
     private notificationService: NotificationService,
+    private hourTransactionService: HourTransactionService,
   ) {}
 
   async create(createScheduleDto: CreateScheduleDto): Promise<ScheduleClass> {
@@ -246,16 +249,30 @@ export class ScheduleService {
             .update(Student)
             .set({
               remainingHours: () => `remainingHours + ${booking.consumedHours}`,
+              consumedHours: () => `consumedHours - ${booking.consumedHours}`,
             })
             .where('id = :id', { id: booking.studentId })
             .execute();
+
+          await this.hourTransactionService.create(
+            {
+              studentId: booking.studentId,
+              bookingId: booking.id,
+              type: HourTransactionType.SCHEDULE_CANCEL_REFUND,
+              hours: Number(booking.consumedHours),
+              reason: '课程取消，课时退还',
+              courseName: schedule.course?.name,
+              classTime: schedule.startTime.toISOString(),
+            },
+            queryRunner,
+          );
         }
 
         await this.notificationService.createNotification({
           studentId: booking.studentId,
           type: NotificationType.COURSE_CANCELLED,
           title: '课程取消通知',
-          content: `您预约的课程"${schedule.course.name}"已取消，时间：${dayjs(schedule.startTime).format('YYYY-MM-DD HH:mm')}`,
+          content: `您预约的课程"${schedule.course.name}"已取消，时间：${dayjs(schedule.startTime).format('YYYY-MM-DD HH:mm')}，课时已退还`,
           scheduleId: schedule.id,
         });
       }
@@ -417,6 +434,22 @@ export class ScheduleService {
       });
 
       const savedBooking = await queryRunner.manager.save(booking);
+
+      if (status === BookingStatus.CONFIRMED) {
+        await this.hourTransactionService.create(
+          {
+            studentId,
+            bookingId: savedBooking.id,
+            type: HourTransactionType.BOOKING_CONSUME,
+            hours: -hours,
+            reason: `预约课程：${schedule.course?.name || ''}`,
+            courseName: schedule.course?.name,
+            classTime: schedule.startTime.toISOString(),
+          },
+          queryRunner,
+        );
+      }
+
       await queryRunner.commitTransaction();
 
       return savedBooking;
@@ -536,6 +569,19 @@ export class ScheduleService {
           .where('id = :id', { id: booking.studentId })
           .execute();
 
+        await this.hourTransactionService.create(
+          {
+            studentId: booking.studentId,
+            bookingId: booking.id,
+            type: HourTransactionType.BOOKING_CANCEL_REFUND,
+            hours: Number(booking.consumedHours),
+            reason: cancelDto.cancelReason || '取消预约',
+            courseName: schedule.course?.name,
+            classTime: schedule.startTime.toISOString(),
+          },
+          queryRunner,
+        );
+
         await this.promoteWaitlist(schedule.id, queryRunner);
       } else {
         await queryRunner.manager.decrement(ScheduleClass, { id: schedule.id }, 'waitlistCount', 1);
@@ -590,6 +636,19 @@ export class ScheduleService {
         })
         .where('id = :id', { id: booking.studentId })
         .execute();
+
+      await this.hourTransactionService.create(
+        {
+          studentId: booking.studentId,
+          bookingId: booking.id,
+          type: HourTransactionType.LEAVE_REFUND,
+          hours: Number(booking.consumedHours),
+          reason: leaveDto.leaveReason || '请假',
+          courseName: schedule.course?.name,
+          classTime: schedule.startTime.toISOString(),
+        },
+        queryRunner,
+      );
 
       await this.promoteWaitlist(schedule.id, queryRunner);
 
@@ -681,6 +740,32 @@ export class ScheduleService {
       });
 
       const savedBooking = await queryRunner.manager.save(newBooking);
+
+      await this.hourTransactionService.create(
+        {
+          studentId: booking.studentId,
+          bookingId: booking.id,
+          type: HourTransactionType.RESCHEDULE_REFUND,
+          hours: Number(booking.consumedHours),
+          reason: `调课退还：${rescheduleReason || '调课'}`,
+          courseName: originalSchedule.course?.name,
+          classTime: originalSchedule.startTime.toISOString(),
+        },
+        queryRunner,
+      );
+
+      await this.hourTransactionService.create(
+        {
+          studentId: booking.studentId,
+          bookingId: savedBooking.id,
+          type: HourTransactionType.RESCHEDULE_DEDUCT,
+          hours: -Number(booking.consumedHours),
+          reason: `调课扣除：${rescheduleReason || '调课'}`,
+          courseName: targetSchedule.course?.name,
+          classTime: targetSchedule.startTime.toISOString(),
+        },
+        queryRunner,
+      );
 
       await this.promoteWaitlist(originalSchedule.id, queryRunner);
 
@@ -833,18 +918,19 @@ export class ScheduleService {
     const waitlistBookings = await queryRunner.manager.find(Booking, {
       where: { scheduleId, status: BookingStatus.WAITLIST },
       order: { waitlistPosition: 'ASC' },
-      take: 1,
     });
 
-    if (waitlistBookings.length > 0) {
-      const firstWaitlist = waitlistBookings[0];
-
+    for (const waitlistBooking of waitlistBookings) {
       const student = await queryRunner.manager.findOne(Student, {
-        where: { id: firstWaitlist.studentId },
+        where: { id: waitlistBooking.studentId },
       });
 
-      if (student && Number(student.remainingHours) >= firstWaitlist.consumedHours) {
-        await queryRunner.manager.update(Booking, firstWaitlist.id, {
+      if (!student) {
+        continue;
+      }
+
+      if (Number(student.remainingHours) >= waitlistBooking.consumedHours) {
+        await queryRunner.manager.update(Booking, waitlistBooking.id, {
           status: BookingStatus.CONFIRMED,
           waitlistPosition: null,
         });
@@ -856,19 +942,40 @@ export class ScheduleService {
           .createQueryBuilder()
           .update(Student)
           .set({
-            remainingHours: () => `remainingHours - ${firstWaitlist.consumedHours}`,
-            consumedHours: () => `consumedHours + ${firstWaitlist.consumedHours}`,
+            remainingHours: () => `remainingHours - ${waitlistBooking.consumedHours}`,
+            consumedHours: () => `consumedHours + ${waitlistBooking.consumedHours}`,
           })
-          .where('id = :id', { id: firstWaitlist.studentId })
+          .where('id = :id', { id: waitlistBooking.studentId })
           .execute();
 
-        await this.rearrangeWaitlistPositions(scheduleId, 1, queryRunner);
+        await this.hourTransactionService.create(
+          {
+            studentId: waitlistBooking.studentId,
+            bookingId: waitlistBooking.id,
+            type: HourTransactionType.BOOKING_CONSUME,
+            hours: -Number(waitlistBooking.consumedHours),
+            reason: '候补转正，扣除课时',
+          },
+          queryRunner,
+        );
+
+        await this.rearrangeWaitlistPositions(scheduleId, waitlistBooking.waitlistPosition, queryRunner);
 
         await this.notificationService.createNotification({
-          studentId: firstWaitlist.studentId,
+          studentId: waitlistBooking.studentId,
           type: NotificationType.WAITLIST_PROMOTED,
           title: '候补转正通知',
           content: '恭喜，您已从候补转为正式预约！',
+          scheduleId,
+        });
+
+        break;
+      } else {
+        await this.notificationService.createNotification({
+          studentId: waitlistBooking.studentId,
+          type: NotificationType.PAYMENT_REMINDER,
+          title: '课时不足提醒',
+          content: `您的候补课程因课时不足无法转正，请及时充值。当前剩余${student.remainingHours}课时，需要${waitlistBooking.consumedHours}课时。`,
           scheduleId,
         });
       }

@@ -193,7 +193,6 @@ export class NotificationService {
     this.logger.log('开始发送上课提醒...');
     
     const now = dayjs();
-    const reminderTime = now.add(24, 'hour');
     
     const bookings = await this.bookingRepository.find({
       where: {
@@ -202,37 +201,41 @@ export class NotificationService {
       relations: ['student', 'schedule', 'schedule.course'],
     });
 
-    const upcomingBookings = bookings.filter(booking => {
+    let sentCount = 0;
+    for (const booking of bookings) {
       const startTime = dayjs(booking.schedule.startTime);
-      return startTime.isAfter(now) && startTime.isBefore(reminderTime);
-    });
+      const reminderAdvanceHours = booking.schedule.course?.reminderAdvanceHours || 24;
+      const reminderWindowStart = startTime.subtract(reminderAdvanceHours, 'hour');
+      const reminderWindowEnd = startTime;
 
-    for (const booking of upcomingBookings) {
-      const existingNotification = await this.notificationRepository.findOne({
-        where: {
-          studentId: booking.studentId,
-          scheduleId: booking.scheduleId,
-          type: NotificationType.CLASS_REMINDER,
-        },
-      });
-
-      if (!existingNotification) {
-        const courseName = booking.schedule.course?.name || '课程';
-        const startTime = dayjs(booking.schedule.startTime).format('YYYY-MM-DD HH:mm');
-        const classroom = booking.schedule.classroom || '待定';
-
-        await this.createNotification({
-          studentId: booking.studentId,
-          type: NotificationType.CLASS_REMINDER,
-          title: '上课提醒',
-          content: `您预约的"${courseName}"将于${startTime}在${classroom}上课，请准时参加！`,
-          scheduleId: booking.scheduleId,
-          channel: 'system',
+      if (now.isAfter(reminderWindowStart) && now.isBefore(reminderWindowEnd)) {
+        const existingNotification = await this.notificationRepository.findOne({
+          where: {
+            studentId: booking.studentId,
+            scheduleId: booking.scheduleId,
+            type: NotificationType.CLASS_REMINDER,
+          },
         });
+
+        if (!existingNotification) {
+          const courseName = booking.schedule.course?.name || '课程';
+          const startTimeStr = startTime.format('YYYY-MM-DD HH:mm');
+          const classroom = booking.schedule.classroom || '待定';
+
+          await this.createNotification({
+            studentId: booking.studentId,
+            type: NotificationType.CLASS_REMINDER,
+            title: '上课提醒',
+            content: `您预约的"${courseName}"将于${startTimeStr}在${classroom}上课，请准时参加！`,
+            scheduleId: booking.scheduleId,
+            channel: 'system',
+          });
+          sentCount++;
+        }
       }
     }
 
-    this.logger.log(`上课提醒发送完成，共发送${upcomingBookings.length}条`);
+    this.logger.log(`上课提醒发送完成，共发送${sentCount}条`);
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_9AM)

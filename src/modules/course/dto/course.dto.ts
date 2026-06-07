@@ -92,6 +92,13 @@ export class CreateCourseDto {
   @Min(0)
   cancelAdvanceHours?: number;
 
+  @ApiPropertyOptional({ description: '上课提醒提前小时', default: 24 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  reminderAdvanceHours?: number;
+
   @ApiPropertyOptional({ description: '课程标签', type: [String] })
   @IsOptional()
   @IsArray()
@@ -174,6 +181,13 @@ export class UpdateCourseDto {
   @IsNumber()
   @Min(0)
   cancelAdvanceHours?: number;
+
+  @ApiPropertyOptional({ description: '上课提醒提前小时' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  reminderAdvanceHours?: number;
 
   @ApiPropertyOptional({ description: '课程标签', type: [String] })
   @IsOptional()

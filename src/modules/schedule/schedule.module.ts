@@ -7,6 +7,7 @@ import { Booking } from './entities/booking.entity';
 import { CourseModule } from '../course/course.module';
 import { StudentModule } from '../student/student.module';
 import { NotificationModule } from '../notification/notification.module';
+import { HourTransactionModule } from '../hour-transaction/hour-transaction.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { NotificationModule } from '../notification/notification.module';
     CourseModule,
     StudentModule,
     forwardRef(() => NotificationModule),
+    HourTransactionModule,
   ],
   controllers: [ScheduleController],
   providers: [ScheduleService],

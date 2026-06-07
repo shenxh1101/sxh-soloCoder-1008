@@ -4,12 +4,15 @@ import { Repository, Brackets } from 'typeorm';
 import { Student } from './entities/student.entity';
 import { CreateStudentDto, UpdateStudentDto, QueryStudentDto, RechargeHoursDto } from './dto/student.dto';
 import { PaginatedResponseDto } from '../../common/dto/pagination.dto';
+import { HourTransactionService } from '../hour-transaction/hour-transaction.service';
+import { HourTransactionType } from '../../common/enums/hour-transaction-type.enum';
 
 @Injectable()
 export class StudentService {
   constructor(
     @InjectRepository(Student)
     private studentRepository: Repository<Student>,
+    private hourTransactionService: HourTransactionService,
   ) {}
 
   async create(createStudentDto: CreateStudentDto): Promise<Student> {
@@ -61,6 +64,8 @@ export class StudentService {
 
     if (isActive !== undefined) {
       queryBuilder.andWhere('student.isActive = :isActive', { isActive });
+    } else {
+      queryBuilder.andWhere('student.isActive = :isActive', { isActive: true });
     }
 
     queryBuilder.orderBy('student.createdAt', 'DESC');
@@ -135,13 +140,24 @@ export class StudentService {
   }
 
   async remove(id: string): Promise<void> {
-    const result = await this.studentRepository.softDelete ? 
-      await this.studentRepository.softDelete(id) :
-      await this.studentRepository.delete(id);
+    const student = await this.studentRepository.findOne({ where: { id } });
     
-    if (result.affected === 0) {
+    if (!student) {
       throw new NotFoundException('学员不存在');
     }
+
+    await this.studentRepository.update(id, { isActive: false });
+  }
+
+  async activate(id: string): Promise<Student> {
+    const student = await this.studentRepository.findOne({ where: { id } });
+    
+    if (!student) {
+      throw new NotFoundException('学员不存在');
+    }
+
+    await this.studentRepository.update(id, { isActive: true });
+    return this.findOne(id);
   }
 
   async rechargeHours(id: string, rechargeDto: RechargeHoursDto): Promise<Student> {
@@ -157,6 +173,13 @@ export class StudentService {
     await this.studentRepository.update(id, {
       totalHours: newTotalHours,
       remainingHours: newRemainingHours,
+    });
+
+    await this.hourTransactionService.create({
+      studentId: id,
+      type: HourTransactionType.RECHARGE,
+      hours: rechargeDto.hours,
+      reason: rechargeDto.remark || '课时充值',
     });
 
     return this.findOne(id);

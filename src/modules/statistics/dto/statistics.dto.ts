@@ -36,7 +36,7 @@ export class AttendanceStatsDto {
   @ApiPropertyOptional({ description: '总预约数' })
   totalBookings: number;
 
-  @ApiPropertyOptional({ description: '出勤数' })
+  @ApiPropertyOptional({ description: '出勤数（已签到）' })
   attendedCount: number;
 
   @ApiPropertyOptional({ description: '缺勤数' })
@@ -48,13 +48,16 @@ export class AttendanceStatsDto {
   @ApiPropertyOptional({ description: '已取消数' })
   cancelledCount: number;
 
-  @ApiPropertyOptional({ description: '到课率 %' })
+  @ApiPropertyOptional({ description: '待上课数（已预约未签到）' })
+  confirmedCount: number;
+
+  @ApiPropertyOptional({ description: '到课率 %（出勤/（出勤+缺勤+请假））' })
   attendanceRate: number;
 
-  @ApiPropertyOptional({ description: '请假率 %' })
+  @ApiPropertyOptional({ description: '请假率 %（请假/（出勤+缺勤+请假））' })
   leaveRate: number;
 
-  @ApiPropertyOptional({ description: '缺勤率 %' })
+  @ApiPropertyOptional({ description: '缺勤率 %（缺勤/（出勤+缺勤+请假））' })
   absentRate: number;
 }
 

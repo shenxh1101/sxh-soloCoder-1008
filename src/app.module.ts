@@ -9,6 +9,7 @@ import { CourseModule } from './modules/course/course.module';
 import { ScheduleClassModule } from './modules/schedule/schedule.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { StatisticsModule } from './modules/statistics/statistics.module';
+import { HourTransactionModule } from './modules/hour-transaction/hour-transaction.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { StatisticsModule } from './modules/statistics/statistics.module';
     ScheduleClassModule,
     NotificationModule,
     StatisticsModule,
+    HourTransactionModule,
   ],
 })
 export class AppModule {}

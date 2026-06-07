@@ -96,10 +96,11 @@ export class StatisticsService {
     );
 
     const totalBookings = validBookings.length;
-    const attendedCount = validBookings.filter(b => b.status === BookingStatus.ATTENDED || b.status === BookingStatus.CONFIRMED).length;
+    const attendedCount = validBookings.filter(b => b.status === BookingStatus.ATTENDED).length;
     const absentCount = validBookings.filter(b => b.status === BookingStatus.ABSENT).length;
     const leaveCount = validBookings.filter(b => b.status === BookingStatus.LEAVE).length;
     const cancelledCount = validBookings.filter(b => b.status === BookingStatus.CANCELLED).length;
+    const confirmedCount = validBookings.filter(b => b.status === BookingStatus.CONFIRMED).length;
     const effectiveTotal = attendedCount + absentCount + leaveCount;
 
     return {
@@ -108,6 +109,7 @@ export class StatisticsService {
       absentCount,
       leaveCount,
       cancelledCount,
+      confirmedCount,
       attendanceRate: effectiveTotal > 0 ? Number(((attendedCount / effectiveTotal) * 100).toFixed(2)) : 0,
       leaveRate: effectiveTotal > 0 ? Number(((leaveCount / effectiveTotal) * 100).toFixed(2)) : 0,
       absentRate: effectiveTotal > 0 ? Number(((absentCount / effectiveTotal) * 100).toFixed(2)) : 0,
@@ -196,8 +198,8 @@ export class StatisticsService {
       .createQueryBuilder('booking')
       .leftJoinAndSelect('booking.student', 'student')
       .leftJoinAndSelect('booking.schedule', 'schedule')
-      .where('booking.status IN (:...statuses)', {
-        statuses: [BookingStatus.ATTENDED, BookingStatus.CONFIRMED],
+      .where('booking.status = :status', {
+        status: BookingStatus.ATTENDED,
       })
       .andWhere('schedule.startTime BETWEEN :start AND :end', { start, end })
       .andWhere('schedule.isCancelled = :isCancelled', { isCancelled: false });

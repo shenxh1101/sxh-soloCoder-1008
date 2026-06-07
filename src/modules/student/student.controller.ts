@@ -60,10 +60,18 @@ export class StudentController {
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: '删除学员' })
+  @ApiOperation({ summary: '停用学员（软删除）' })
   @Roles(Role.ADMIN)
   async remove(@Param('id') id: string): Promise<void> {
     return this.studentService.remove(id);
+  }
+
+  @Post(':id/activate')
+  @ApiOperation({ summary: '启用学员' })
+  @Roles(Role.ADMIN, Role.STAFF)
+  @ApiResponse({ status: 200, type: Student })
+  async activate(@Param('id') id: string): Promise<Student> {
+    return this.studentService.activate(id);
   }
 
   @Post(':id/recharge')

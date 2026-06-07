@@ -75,6 +75,10 @@ export class Course {
   @Column({ default: 12 })
   cancelAdvanceHours: number;
 
+  @ApiProperty({ description: '上课提醒提前小时', default: 24 })
+  @Column({ default: 24 })
+  reminderAdvanceHours: number;
+
   @ApiProperty({ description: '课程标签', required: false })
   @Column({ type: 'text', nullable: true })
   tags: string;
