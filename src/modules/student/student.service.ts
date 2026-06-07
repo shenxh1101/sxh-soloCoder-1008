@@ -1,18 +1,25 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Brackets } from 'typeorm';
 import { Student } from './entities/student.entity';
-import { CreateStudentDto, UpdateStudentDto, QueryStudentDto, RechargeHoursDto } from './dto/student.dto';
+import { CreateStudentDto, UpdateStudentDto, QueryStudentDto, RechargeHoursDto, PurchasePackageDto } from './dto/student.dto';
 import { PaginatedResponseDto } from '../../common/dto/pagination.dto';
 import { HourTransactionService } from '../hour-transaction/hour-transaction.service';
 import { HourTransactionType } from '../../common/enums/hour-transaction-type.enum';
+import { HourOrderService } from '../hour-order/hour-order.service';
+import { HourOrder } from '../hour-order/entities/hour-order.entity';
+import { HourPackage } from '../hour-package/entities/hour-package.entity';
 
 @Injectable()
 export class StudentService {
   constructor(
     @InjectRepository(Student)
     private studentRepository: Repository<Student>,
+    @InjectRepository(HourPackage)
+    private hourPackageRepository: Repository<HourPackage>,
     private hourTransactionService: HourTransactionService,
+    @Inject(forwardRef(() => HourOrderService))
+    private hourOrderService: HourOrderService,
   ) {}
 
   async create(createStudentDto: CreateStudentDto): Promise<Student> {
@@ -183,6 +190,53 @@ export class StudentService {
     });
 
     return this.findOne(id);
+  }
+
+  async purchasePackage(
+    id: string,
+    purchaseDto: PurchasePackageDto,
+    operatorId?: string,
+  ): Promise<HourOrder> {
+    const student = await this.studentRepository.findOne({ where: { id } });
+
+    if (!student) {
+      throw new NotFoundException('学员不存在');
+    }
+
+    const hourPackage = await this.hourPackageRepository.findOne({
+      where: { id: purchaseDto.packageId, isActive: true },
+    });
+
+    if (!hourPackage) {
+      throw new NotFoundException('课时包不存在或未启用');
+    }
+
+    const amount = purchaseDto.amount ?? Number(hourPackage.price);
+    const discountAmount = purchaseDto.discountAmount ?? 0;
+    const paidAmount = amount - discountAmount;
+
+    const order = await this.hourOrderService.createOrder(
+      {
+        studentId: id,
+        packageId: purchaseDto.packageId,
+        hours: Number(hourPackage.hours),
+        bonusHours: Number(hourPackage.bonusHours),
+        amount,
+        discountAmount,
+        paidAmount,
+        remark: purchaseDto.remark,
+      },
+      operatorId,
+    );
+
+    return this.hourOrderService.payOrder(
+      order.id,
+      {
+        paymentMethod: purchaseDto.paymentMethod || 'cash',
+        transactionId: purchaseDto.transactionId,
+      },
+      operatorId,
+    );
   }
 
   async consumeHours(id: string, hours: number): Promise<Student> {

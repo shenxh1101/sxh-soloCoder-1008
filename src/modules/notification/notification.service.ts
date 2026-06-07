@@ -7,6 +7,7 @@ import { Notification } from './entities/notification.entity';
 import { Student } from '../student/entities/student.entity';
 import { ScheduleClass } from '../schedule/entities/schedule.entity';
 import { Booking } from '../schedule/entities/booking.entity';
+import { Campus } from '../campus/entities/campus.entity';
 import {
   CreateNotificationDto,
   QueryNotificationDto,
@@ -30,17 +31,19 @@ export class NotificationService {
     private scheduleRepository: Repository<ScheduleClass>,
     @InjectRepository(Booking)
     private bookingRepository: Repository<Booking>,
+    @InjectRepository(Campus)
+    private campusRepository: Repository<Campus>,
     @Inject(forwardRef(() => ScheduleService))
     private scheduleService: ScheduleService,
   ) {}
 
   async createNotification(createDto: CreateNotificationDto): Promise<Notification> {
     const student = await this.studentRepository.findOne({
-      where: { id: createDto.studentId, isActive: true },
+      where: { id: createDto.studentId },
     });
 
     if (!student) {
-      throw new NotFoundException('学员不存在或未启用');
+      throw new NotFoundException('学员不存在');
     }
 
     const notification = this.notificationRepository.create({
@@ -204,7 +207,23 @@ export class NotificationService {
     let sentCount = 0;
     for (const booking of bookings) {
       const startTime = dayjs(booking.schedule.startTime);
-      const reminderAdvanceHours = booking.schedule.course?.reminderAdvanceHours || 24;
+      
+      let reminderAdvanceHours = booking.schedule.course?.reminderAdvanceHours;
+      if (reminderAdvanceHours === undefined || reminderAdvanceHours === null) {
+        const campusName = booking.schedule.campus;
+        if (campusName) {
+          const campus = await this.campusRepository.findOne({
+            where: { name: campusName },
+          });
+          if (campus && campus.defaultReminderAdvanceHours !== undefined) {
+            reminderAdvanceHours = campus.defaultReminderAdvanceHours;
+          }
+        }
+      }
+      if (reminderAdvanceHours === undefined || reminderAdvanceHours === null) {
+        reminderAdvanceHours = 24;
+      }
+      
       const reminderWindowStart = startTime.subtract(reminderAdvanceHours, 'hour');
       const reminderWindowEnd = startTime;
 
@@ -350,5 +369,67 @@ export class NotificationService {
         channel: 'system',
       });
     }
+  }
+
+  async sendManualClassReminder(scheduleId: string, studentId?: string) {
+    const schedule = await this.scheduleRepository.findOne({
+      where: { id: scheduleId },
+      relations: ['course'],
+    });
+
+    if (!schedule) {
+      throw new NotFoundException('排课不存在');
+    }
+
+    const whereConditions: any = {
+      scheduleId,
+      status: BookingStatus.CONFIRMED,
+    };
+    if (studentId) {
+      whereConditions.studentId = studentId;
+    }
+
+    const bookings = await this.bookingRepository.find({
+      where: whereConditions,
+      relations: ['student'],
+    });
+
+    if (bookings.length === 0) {
+      if (studentId) {
+        throw new NotFoundException('该学员未预约此课程或预约状态非已确认');
+      } else {
+        throw new NotFoundException('该排课暂无已确认的预约');
+      }
+    }
+
+    let sentCount = 0;
+    for (const booking of bookings) {
+      const existingNotification = await this.notificationRepository.findOne({
+        where: {
+          studentId: booking.studentId,
+          scheduleId,
+          type: NotificationType.CLASS_REMINDER,
+        },
+      });
+
+      if (!existingNotification) {
+        const courseName = schedule.course?.name || '课程';
+        const startTime = dayjs(schedule.startTime).format('YYYY-MM-DD HH:mm');
+        const classroom = schedule.classroom || '待定';
+
+        await this.createNotification({
+          studentId: booking.studentId,
+          type: NotificationType.CLASS_REMINDER,
+          title: '上课提醒',
+          content: `您预约的"${courseName}"将于${startTime}在${classroom}上课，请准时参加！`,
+          scheduleId,
+          channel: 'system',
+        });
+        sentCount++;
+      }
+    }
+
+    this.logger.log(`手动上课提醒发送完成，排课ID=${scheduleId}，共发送${sentCount}条`);
+    return { sentCount, totalBookings: bookings.length };
   }
 }

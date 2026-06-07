@@ -140,6 +140,9 @@ export class OverallStatsDto {
   @ApiPropertyOptional({ description: '学员课时消耗统计' })
   studentHours: StudentHoursStatsDto[];
 
+  @ApiPropertyOptional({ description: '欠费统计' })
+  arrears: ArrearsStatsDto;
+
   @ApiPropertyOptional({ description: '统计时间段' })
   period: {
     startDate: string;
@@ -164,4 +167,24 @@ export class TrendStatsDto {
 
   @ApiPropertyOptional({ description: '新增学员数' })
   newStudentCount: number;
+}
+
+export class ArrearsStatsDto {
+  @ApiPropertyOptional({ description: '欠费事件总数' })
+  totalCount: number;
+
+  @ApiPropertyOptional({ description: '待处理数' })
+  pendingCount: number;
+
+  @ApiPropertyOptional({ description: '已联系数' })
+  contactedCount: number;
+
+  @ApiPropertyOptional({ description: '已解决数' })
+  resolvedCount: number;
+
+  @ApiPropertyOptional({ description: '待跟进欠费金额（元）' })
+  totalArrearsAmount: number;
+
+  @ApiPropertyOptional({ description: '欠费学员数' })
+  arrearsStudentCount: number;
 }

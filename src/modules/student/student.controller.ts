@@ -1,8 +1,9 @@
-import { Controller, Get, Post, Body, Put, Param, Delete, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Put, Param, Delete, Query, UseGuards, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { StudentService } from './student.service';
-import { CreateStudentDto, UpdateStudentDto, QueryStudentDto, RechargeHoursDto } from './dto/student.dto';
+import { CreateStudentDto, UpdateStudentDto, QueryStudentDto, RechargeHoursDto, PurchasePackageDto } from './dto/student.dto';
 import { Student } from './entities/student.entity';
+import { HourOrder } from '../hour-order/entities/hour-order.entity';
 import { PaginatedResponseDto } from '../../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -76,11 +77,26 @@ export class StudentController {
 
   @Post(':id/recharge')
   @ApiOperation({ summary: '学员课时充值' })
+  @Roles(Role.ADMIN, Role.STAFF)
   @ApiResponse({ status: 200, type: Student })
   async recharge(
     @Param('id') id: string,
     @Body() rechargeDto: RechargeHoursDto,
+    @Request() req: any,
   ): Promise<Student> {
     return this.studentService.rechargeHours(id, rechargeDto);
+  }
+
+  @Post(':id/purchase-package')
+  @ApiOperation({ summary: '学员购买课时包' })
+  @Roles(Role.ADMIN, Role.STAFF)
+  @ApiResponse({ status: 200, type: HourOrder })
+  async purchasePackage(
+    @Param('id') id: string,
+    @Body() purchaseDto: PurchasePackageDto,
+    @Request() req: any,
+  ): Promise<HourOrder> {
+    const operatorId = req.user?.id;
+    return this.studentService.purchasePackage(id, purchaseDto, operatorId);
   }
 }

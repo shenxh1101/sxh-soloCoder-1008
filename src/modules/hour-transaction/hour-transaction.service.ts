@@ -25,7 +25,8 @@ export class HourTransactionService {
     createDto: CreateHourTransactionDto,
     queryRunner?: any,
   ): Promise<HourTransaction> {
-    const student = await this.studentRepository.findOne({
+    const manager = queryRunner ? queryRunner.manager : this.studentRepository;
+    const student = await manager.findOne(Student, {
       where: { id: createDto.studentId },
     });
 
@@ -34,7 +35,7 @@ export class HourTransactionService {
     }
 
     const balanceBefore = Number(student.remainingHours);
-    const balanceAfter = balanceBefore + Number(createDto.hours);
+    const balanceAfter = Number((balanceBefore + Number(createDto.hours)).toFixed(1));
 
     const transaction = this.transactionRepository.create({
       ...createDto,
@@ -78,7 +79,7 @@ export class HourTransactionService {
       queryBuilder.andWhere('transaction.createdAt <= :end', { end });
     }
 
-    queryBuilder.orderBy('transaction.createdAt', 'DESC');
+    queryBuilder.orderBy('transaction.createdAt', 'ASC');
 
     const [data, total] = await queryBuilder
       .skip((page - 1) * pageSize)
@@ -151,5 +152,33 @@ export class HourTransactionService {
     query: QueryHourTransactionDto,
   ): Promise<PaginatedResponseDto<HourTransaction>> {
     return this.findAll({ ...query, studentId });
+  }
+
+  async recalculateBalances(studentId: string): Promise<HourTransaction[]> {
+    const transactions = await this.transactionRepository.find({
+      where: { studentId },
+      order: { createdAt: 'ASC' },
+    });
+
+    if (transactions.length === 0) {
+      return [];
+    }
+
+    let currentBalance = 0;
+
+    for (const transaction of transactions) {
+      const hours = Number(transaction.hours);
+      transaction.balanceBefore = Number(currentBalance.toFixed(1));
+      currentBalance = currentBalance + hours;
+      transaction.balanceAfter = Number(currentBalance.toFixed(1));
+    }
+
+    await this.transactionRepository.save(transactions);
+
+    await this.studentRepository.update(studentId, {
+      remainingHours: Number(currentBalance.toFixed(1)),
+    });
+
+    return transactions;
   }
 }

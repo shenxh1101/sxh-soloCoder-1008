@@ -6,6 +6,8 @@ import {
   QueryNotificationDto,
   MarkAsReadDto,
   NotificationStatsDto,
+  SendManualClassReminderDto,
+  SendManualClassReminderResultDto,
 } from './dto/notification.dto';
 import { Notification } from './entities/notification.entity';
 import { PaginatedResponseDto } from '../../common/dto/pagination.dto';
@@ -93,5 +95,16 @@ export class NotificationController {
   @HttpCode(HttpStatus.OK)
   async triggerFeedbackInvitation(): Promise<void> {
     return this.notificationService.sendFeedbackInvitations();
+  }
+
+  @Post('send-class-reminder')
+  @ApiOperation({ summary: '手动发送单节课上课提醒' })
+  @ApiResponse({ status: 200, type: SendManualClassReminderResultDto })
+  @Roles(Role.ADMIN, Role.STAFF)
+  @HttpCode(HttpStatus.OK)
+  async sendManualClassReminder(
+    @Body() dto: SendManualClassReminderDto,
+  ): Promise<SendManualClassReminderResultDto> {
+    return this.notificationService.sendManualClassReminder(dto.scheduleId, dto.studentId);
   }
 }

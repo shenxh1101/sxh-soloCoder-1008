@@ -27,6 +27,8 @@ import { NotificationService } from '../notification/notification.service';
 import { NotificationType } from '../../common/enums/notification-type.enum';
 import { HourTransactionService } from '../hour-transaction/hour-transaction.service';
 import { HourTransactionType } from '../../common/enums/hour-transaction-type.enum';
+import { ArrearsEventService } from '../arrears-event/arrears-event.service';
+import { ArrearsEventType } from '../../common/enums/arrears-event-type.enum';
 
 @Injectable()
 export class ScheduleService {
@@ -44,6 +46,8 @@ export class ScheduleService {
     @Inject(forwardRef(() => NotificationService))
     private notificationService: NotificationService,
     private hourTransactionService: HourTransactionService,
+    @Inject(forwardRef(() => ArrearsEventService))
+    private arrearsEventService: ArrearsEventService,
   ) {}
 
   async create(createScheduleDto: CreateScheduleDto): Promise<ScheduleClass> {
@@ -392,6 +396,21 @@ export class ScheduleService {
     const hours = consumedHours || (schedule.course?.duration / 60) || 1;
 
     if (Number(student.remainingHours) < hours) {
+      try {
+        await this.arrearsEventService.checkAndCreateEvent(
+          studentId,
+          ArrearsEventType.BOOKING_FAILED,
+          {
+            requiredHours: hours,
+            currentBalance: Number(student.remainingHours),
+            deficitHours: hours - Number(student.remainingHours),
+            scheduleId,
+            description: `预约失败：余额${student.remainingHours}课时，需要${hours}课时`,
+          },
+        );
+      } catch (e) {
+        // 创建欠费事件失败不影响预约失败逻辑
+      }
       throw new BadRequestException('学员剩余课时不足');
     }
 
@@ -978,6 +997,23 @@ export class ScheduleService {
           content: `您的候补课程因课时不足无法转正，请及时充值。当前剩余${student.remainingHours}课时，需要${waitlistBooking.consumedHours}课时。`,
           scheduleId,
         });
+
+        try {
+          await this.arrearsEventService.checkAndCreateEvent(
+            waitlistBooking.studentId,
+            ArrearsEventType.WAITLIST_PROMOTE_FAILED,
+            {
+              requiredHours: waitlistBooking.consumedHours,
+              currentBalance: Number(student.remainingHours),
+              deficitHours: waitlistBooking.consumedHours - Number(student.remainingHours),
+              scheduleId,
+              bookingId: waitlistBooking.id,
+              description: `候补转正失败：余额${student.remainingHours}课时，需要${waitlistBooking.consumedHours}课时`,
+            },
+          );
+        } catch (e) {
+          // 创建欠费事件失败不影响候补处理逻辑
+        }
       }
     }
   }

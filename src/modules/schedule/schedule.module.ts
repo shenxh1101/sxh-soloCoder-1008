@@ -8,6 +8,7 @@ import { CourseModule } from '../course/course.module';
 import { StudentModule } from '../student/student.module';
 import { NotificationModule } from '../notification/notification.module';
 import { HourTransactionModule } from '../hour-transaction/hour-transaction.module';
+import { ArrearsEventModule } from '../arrears-event/arrears-event.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { HourTransactionModule } from '../hour-transaction/hour-transaction.modu
     StudentModule,
     forwardRef(() => NotificationModule),
     HourTransactionModule,
+    forwardRef(() => ArrearsEventModule),
   ],
   controllers: [ScheduleController],
   providers: [ScheduleService],

@@ -70,3 +70,23 @@ export class NotificationStatsDto {
   @ApiProperty({ description: '各类通知数量' })
   typeStats: Record<string, number>;
 }
+
+export class SendManualClassReminderDto {
+  @ApiProperty({ description: '排课ID' })
+  @IsUUID()
+  @IsNotEmpty()
+  scheduleId: string;
+
+  @ApiPropertyOptional({ description: '学员ID，可选，不传则发送给所有已确认预约的学员' })
+  @IsOptional()
+  @IsUUID()
+  studentId?: string;
+}
+
+export class SendManualClassReminderResultDto {
+  @ApiProperty({ description: '实际发送的提醒数量' })
+  sentCount: number;
+
+  @ApiProperty({ description: '符合条件的预约总数' })
+  totalBookings: number;
+}

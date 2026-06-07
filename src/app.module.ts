@@ -10,6 +10,10 @@ import { ScheduleClassModule } from './modules/schedule/schedule.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { StatisticsModule } from './modules/statistics/statistics.module';
 import { HourTransactionModule } from './modules/hour-transaction/hour-transaction.module';
+import { CampusModule } from './modules/campus/campus.module';
+import { HourPackageModule } from './modules/hour-package/hour-package.module';
+import { HourOrderModule } from './modules/hour-order/hour-order.module';
+import { ArrearsEventModule } from './modules/arrears-event/arrears-event.module';
 
 @Module({
   imports: [
@@ -22,6 +26,10 @@ import { HourTransactionModule } from './modules/hour-transaction/hour-transacti
     NotificationModule,
     StatisticsModule,
     HourTransactionModule,
+    CampusModule,
+    HourPackageModule,
+    HourOrderModule,
+    ArrearsEventModule,
   ],
 })
 export class AppModule {}

@@ -192,3 +192,39 @@ export class RechargeHoursDto {
   @IsOptional()
   remark?: string;
 }
+
+export class PurchasePackageDto {
+  @ApiProperty({ description: '课时包ID' })
+  @IsString()
+  @IsNotEmpty()
+  packageId: string;
+
+  @ApiPropertyOptional({ description: '订单金额（元），不传则使用课时包价格' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  amount?: number;
+
+  @ApiPropertyOptional({ description: '优惠金额（元）', default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  discountAmount?: number;
+
+  @ApiPropertyOptional({ description: '支付方式', default: 'cash' })
+  @IsOptional()
+  @IsString()
+  paymentMethod?: string;
+
+  @ApiPropertyOptional({ description: '支付流水号' })
+  @IsOptional()
+  @IsString()
+  transactionId?: string;
+
+  @ApiPropertyOptional({ description: '备注' })
+  @IsOptional()
+  @IsString()
+  remark?: string;
+}

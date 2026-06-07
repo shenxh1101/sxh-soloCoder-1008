@@ -9,6 +9,7 @@ import {
   StudentHoursStatsDto,
   OverallStatsDto,
   TrendStatsDto,
+  ArrearsStatsDto,
 } from './dto/statistics.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -75,5 +76,14 @@ export class StatisticsController {
     @Query() filter: StatisticsFilterDto,
   ): Promise<TrendStatsDto[]> {
     return this.statisticsService.getTrendStats(filter);
+  }
+
+  @Get('arrears')
+  @ApiOperation({ summary: '获取欠费统计' })
+  @ApiResponse({ status: 200, type: ArrearsStatsDto })
+  async getArrearsStats(
+    @Query() filter: StatisticsFilterDto,
+  ): Promise<ArrearsStatsDto> {
+    return this.statisticsService.getArrearsStats(filter);
   }
 }

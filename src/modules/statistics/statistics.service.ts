@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between, In } from 'typeorm';
 import * as dayjs from 'dayjs';
@@ -15,8 +15,12 @@ import {
   StudentHoursStatsDto,
   OverallStatsDto,
   TrendStatsDto,
+  ArrearsStatsDto,
 } from './dto/statistics.dto';
 import { BookingStatus } from '../../common/enums/booking-status.enum';
+import { ArrearsEventService } from '../arrears-event/arrears-event.service';
+import { ArrearsEventStatus } from '../../common/enums/arrears-event-status.enum';
+import { ArrearsEvent } from '../arrears-event/entities/arrears-event.entity';
 
 @Injectable()
 export class StatisticsService {
@@ -31,6 +35,10 @@ export class StatisticsService {
     private courseRepository: Repository<Course>,
     @InjectRepository(User)
     private userRepository: Repository<User>,
+    @InjectRepository(ArrearsEvent)
+    private arrearsEventRepository: Repository<ArrearsEvent>,
+    @Inject(forwardRef(() => ArrearsEventService))
+    private arrearsEventService: ArrearsEventService,
   ) {}
 
   private buildDateRange(filter: StatisticsFilterDto): { start: Date; end: Date } {
@@ -248,11 +256,12 @@ export class StatisticsService {
   }
 
   async getOverallStats(filter: StatisticsFilterDto): Promise<OverallStatsDto> {
-    const [attendance, teacherHours, classOccupancy, studentHours] = await Promise.all([
+    const [attendance, teacherHours, classOccupancy, studentHours, arrears] = await Promise.all([
       this.getAttendanceStats(filter),
       this.getTeacherHoursStats(filter),
       this.getClassOccupancyStats(filter),
       this.getStudentHoursStats(filter),
+      this.getArrearsStats(filter),
     ]);
 
     const { start, end } = this.buildDateRange(filter);
@@ -262,13 +271,14 @@ export class StatisticsService {
       teacherHours,
       classOccupancy,
       studentHours,
+      arrears,
       period: {
         startDate: dayjs(start).format('YYYY-MM-DD'),
         endDate: dayjs(end).format('YYYY-MM-DD'),
         campus: filter.campus || '全部',
         courseId: filter.courseId || '全部',
       },
-    };
+    } as any;
   }
 
   async getTrendStats(filter: StatisticsFilterDto): Promise<TrendStatsDto[]> {
@@ -306,5 +316,75 @@ export class StatisticsService {
     }
 
     return results;
+  }
+
+  async getArrearsStats(filter: StatisticsFilterDto): Promise<ArrearsStatsDto> {
+    const { start, end } = this.buildDateRange(filter);
+
+    const baseQuery = this.arrearsEventRepository
+      .createQueryBuilder('event')
+      .leftJoinAndSelect('event.student', 'student');
+
+    if (filter.campus) {
+      baseQuery.andWhere('student.campus = :campus', { campus: filter.campus });
+    }
+
+    if (filter.startDate && filter.endDate) {
+      baseQuery.andWhere('event.createdAt BETWEEN :start AND :end', { start, end });
+    }
+
+    const totalCount = await baseQuery.getCount();
+
+    const pendingQuery = baseQuery.andWhere('event.status = :status', { status: ArrearsEventStatus.PENDING });
+    const pendingCount = await pendingQuery.getCount();
+
+    const contactedQuery = baseQuery.andWhere('event.status = :status', { status: ArrearsEventStatus.CONTACTED });
+    const contactedCount = await contactedQuery.getCount();
+
+    const resolvedQuery = baseQuery.andWhere('event.status = :status', { status: ArrearsEventStatus.RESOLVED });
+    const resolvedCount = await resolvedQuery.getCount();
+
+    const arrearsAmountResult = await this.arrearsEventRepository
+      .createQueryBuilder('event')
+      .leftJoinAndSelect('event.student', 'student')
+      .select('SUM(event.arrearsAmount)', 'total')
+      .where('event.status = :status', { status: ArrearsEventStatus.PENDING });
+
+    if (filter.campus) {
+      arrearsAmountResult.andWhere('student.campus = :campus', { campus: filter.campus });
+    }
+
+    if (filter.startDate && filter.endDate) {
+      arrearsAmountResult.andWhere('event.createdAt BETWEEN :start AND :end', { start, end });
+    }
+
+    const amountResult = await arrearsAmountResult.getRawOne();
+    const totalArrearsAmount = Number(amountResult?.total || 0);
+
+    const studentCountResult = await this.arrearsEventRepository
+      .createQueryBuilder('event')
+      .leftJoinAndSelect('event.student', 'student')
+      .select('COUNT(DISTINCT event.studentId)', 'count')
+      .where('event.status = :status', { status: ArrearsEventStatus.PENDING });
+
+    if (filter.campus) {
+      studentCountResult.andWhere('student.campus = :campus', { campus: filter.campus });
+    }
+
+    if (filter.startDate && filter.endDate) {
+      studentCountResult.andWhere('event.createdAt BETWEEN :start AND :end', { start, end });
+    }
+
+    const countResult = await studentCountResult.getRawOne();
+    const arrearsStudentCount = Number(countResult?.count || 0);
+
+    return {
+      totalCount,
+      pendingCount,
+      contactedCount,
+      resolvedCount,
+      totalArrearsAmount,
+      arrearsStudentCount,
+    };
   }
 }

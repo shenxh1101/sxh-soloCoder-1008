@@ -3,12 +3,13 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { NotificationService } from './notification.service';
 import { NotificationController } from './notification.controller';
 import { Notification } from './entities/notification.entity';
+import { Campus } from '../campus/entities/campus.entity';
 import { StudentModule } from '../student/student.module';
 import { ScheduleClassModule } from '../schedule/schedule.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Notification]),
+    TypeOrmModule.forFeature([Notification, Campus]),
     StudentModule,
     forwardRef(() => ScheduleClassModule),
   ],
